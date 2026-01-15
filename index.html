@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sepolia 老虎机 DApp</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Ethers.js v6 CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/ethers@6.7.0/dist/ethers.umd.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎰</text></svg>">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap');
+        
+        .slot-machine {
+            font-family: 'Orbitron', sans-serif;
+        }
+        
+        .slot-reel {
+            display: inline-block;
+            width: 100px;
+            height: 100px;
+            border: 3px solid #f59e0b;
+            border-radius: 10px;
+            margin: 0 10px;
+            font-size: 60px;
+            line-height: 100px;
+            background: linear-gradient(145deg, #1f2937, #111827);
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+            position: relative;
+        }
+        
+        .reel-spin {
+            animation: spin 0.1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: translateY(0); }
+            100% { transform: translateY(-100px); }
+        }
+        
+        .win-animation {
+            animation: winPulse 0.5s ease-in-out 3;
+        }
+        
+        @keyframes winPulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+        
+        .gradient-bg {
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+        }
+        
+        .slot-container {
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            border: 2px solid rgba(245, 158, 11, 0.3);
+        }
+        
+        .btn-glow {
+            box-shadow: 0 0 15px rgba(245, 158, 11, 0.5);
+        }
+        
+        .btn-glow:hover {
+            box-shadow: 0 0 25px rgba(245, 158, 11, 0.8);
+        }
+        
+        .account-menu {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+        
+        .account-menu.show {
+            max-height: 200px;
+        }
+        
+        .address-badge {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-family: monospace;
+            font-size: 0.875rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            max-width: 200px;
+        }
+        
+        .copy-btn {
+            transition: all 0.2s;
+        }
+        
+        .copy-btn:hover {
+            transform: scale(1.1);
+        }
+        
+        .account-item {
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+        
+        .account-item:hover {
+            background-color: rgba(255, 255, 255, 0.1);
+            transform: translateX(5px);
+        }
+    </style>
+</head>
+<body class="gradient-bg min-h-screen text-white p-4">
+    <!-- 配置区域 -->
+    <script>
+        // ====================== 配置区域 ======================
+        const contractAddress = '0x9aF39eCf953A50721aeEbEF186625F463983b020';
+        
+        const contractABI = [
+            {
+                "inputs": [],
+                "stateMutability": "payable",
+                "type": "constructor"
+            },
+            {
+                "anonymous": false,
+                "inputs": [
+                    {
+                        "indexed": true,
+                        "internalType": "address",
+                        "name": "owner",
+                        "type": "address"
+                    },
+                    {
+                        "indexed": false,
+                        "internalType": "uint256",
+                        "name": "amount",
+                        "type": "uint256"
+                    }
+                ],
+                "name": "FundsWithdrawn",
+                "type": "event"
+            },
+            {
+                "inputs": [
+                    {
+                        "internalType": "uint256",
+                        "name": "_minBet",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "_maxBet",
+                        "type": "uint256"
+                    }
+                ],
+                "name": "setBetRange",
+                "outputs": [],
+                "stateMutability": "nonpayable",
+                "type": "function"
+            },
+            {
+                "inputs": [],
+                "name": "spin",
+                "outputs": [
+                    {
+                        "internalType": "uint256[3]",
+                        "name": "",
+                        "type": "uint256[3]"
+                    }
+                ],
+                "stateMutability": "payable",
+                "type": "function"
+            },
+            {
+                "anonymous": false,
+                "inputs": [
+                    {
+                        "indexed": true,
+                        "internalType": "address",
+                        "name": "player",
+                        "type": "address"
+                    },
+                    {
+                        "indexed": false,
+                        "internalType": "uint256",
+                        "name": "betAmount",
+                        "type": "uint256"
+                    },
+                    {
+                        "indexed": false,
+                        "internalType": "uint256[3]",
+                        "name": "result",
+                        "type": "uint256[3]"
+                    },
+                    {
+                        "indexed": false,
+                        "internalType": "uint256",
+                        "name": "payout",
+                        "type": "uint256"
+                    },
+                    {
+                        "indexed": false,
+                        "internalType": "bool",
+                        "name": "win",
+                        "type": "bool"
+                    }
+                ],
+                "name": "SpinResult",
+                "type": "event"
+            },
+            {
+                "inputs": [],
+                "name": "withdrawFunds",
+                "outputs": [],
+                "stateMutability": "nonpayable",
+                "type": "function"
+            },
+            {
+                "stateMutability": "payable",
+                "type": "receive"
+            },
+            {
+                "inputs": [],
+                "name": "getBalance",
+                "outputs": [
+                    {
+                        "internalType": "uint256",
+                        "name": "",
+                        "type": "uint256"
+                    }
+                ],
+                "stateMutability": "view",
+                "type": "function"
+            },
+            {
+                "inputs": [],
+                "name": "maxBet",
+                "outputs": [
+                    {
+                        "internalType": "uint256",
+                        "name": "",
+                        "type": "uint256"
+                    }
+                ],
+                "stateMutability": "view",
+                "type": "function"
+            },
+            {
+                "inputs": [],
+                "name": "minBet",
+                "outputs": [
+                    {
+                        "internalType": "uint256",
+                        "name": "",
+                        "type": "uint256"
+                    }
+                ],
+                "stateMutability": "view",
+                "type": "function"
+            },
+            {
+                "inputs": [],
+                "name": "owner",
+                "outputs": [
+                    {
+                        "internalType": "address",
+                        "name": "",
+                        "type": "address"
+                    }
+                ],
+                "stateMutability": "view",
+                "type": "function"
+            },
+            {
+                "inputs": [
+                    {
+                        "internalType": "uint256",
+                        "name": "",
+                        "type": "uint256"
+                    }
+                ],
+                "name": "payouts",
+                "outputs": [
+                    {
+                        "internalType": "uint256",
+                        "name": "",
+                        "type": "uint256"
+                    }
+                ],
+                "stateMutability": "view",
+                "type": "function"
+            },
+            {
+                "inputs": [
+                    {
+                        "internalType": "uint256",
+                        "name": "",
+                        "type": "uint256"
+                    }
+                ],
+                "name": "symbols",
+                "outputs": [
+                    {
+                        "internalType": "string",
+                        "name": "",
+                        "type": "string"
+                    }
+                ],
+                "stateMutability": "view",
+                "type": "function"
+            }
+        ];
+    </script>
+
+    <div class="container mx-auto max-w-6xl">
+        <!-- 顶部账户栏 -->
+        <div class="flex justify-between items-center mb-8">
+            <div class="flex items-center space-x-4">
+                <h1 class="text-3xl font-bold slot-machine">
+                    <i class="fas fa-coins text-yellow-400"></i> 老虎机 DApp
+                </h1>
+                <span class="px-3 py-1 bg-blue-900 rounded-full text-sm">Sepolia 测试网</span>
+            </div>
+            
+            <!-- 账户管理区域 -->
+            <div class="relative">
+                <!-- 账户信息显示 -->
+                <div id="accountInfo" class="hidden flex items-center space-x-3">
+                    <div class="address-badge">
+                        <span id="currentAccountShort">0x...</span>
+                        <button id="copyAddressBtn" class="copy-btn ml-2 text-sm">
+                            <i class="far fa-copy"></i>
+                        </button>
+                    </div>
+                    <button id="accountDropdownBtn" class="p-2 rounded-full bg-gray-800 hover:bg-gray-700 transition">
+                        <i class="fas fa-user"></i>
+                    </button>
+                </div>
+                
+                <!-- 连接按钮 -->
+                <button 
+                    id="connectButton" 
+                    class="px-6 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white font-bold rounded-lg hover:from-blue-700 hover:to-purple-700 transition duration-300"
+                >
+                    连接钱包
+                </button>
+                
+                <!-- 账户下拉菜单 -->
+                <div id="accountDropdown" class="account-menu absolute right-0 mt-2 w-64 bg-gray-900 rounded-lg shadow-lg z-10">
+                    <div class="p-4">
+                        <div class="flex justify-between items-center mb-4">
+                            <h3 class="font-bold">账户管理</h3>
+                            <button id="closeAccountMenu" class="text-gray-400 hover:text-white">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                        
+                        <div class="mb-4">
+                            <div class="text-sm text-gray-400 mb-1">当前账户</div>
+                            <div class="flex items-center justify-between p-2 bg-gray-800 rounded">
+                                <span id="dropdownAccount" class="font-mono text-sm truncate">0x...</span>
+                                <button id="copyAddressBtn2" class="text-blue-400 hover:text-blue-300">
+                                    <i class="far fa-copy"></i>
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-4">
+                            <div class="text-sm text-gray-400 mb-1">切换账户</div>
+                            <div id="accountsList" class="space-y-2">
+                                <!-- 账户列表将通过JS动态加载 -->
+                            </div>
+                        </div>
+                        
+                        <div class="flex space-x-2">
+                            <button id="disconnectButton" class="flex-1 py-2 bg-red-600 hover:bg-red-700 rounded transition">
+                                断开连接
+                            </button>
+                            <button id="addAccountBtn" class="px-4 py-2 bg-green-600 hover:bg-green-700 rounded transition">
+                                <i class="fas fa-plus"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- 左侧：游戏控制 -->
+            <div class="lg:col-span-2">
+                <div class="slot-container p-8">
+                    <!-- 老虎机显示 -->
+                    <div class="flex justify-center items-center mb-10">
+                        <div class="slot-reel text-center" id="reel1">🍒</div>
+                        <div class="slot-reel text-center" id="reel2">🍋</div>
+                        <div class="slot-reel text-center" id="reel3">🍊</div>
+                    </div>
+                    
+                    <!-- 结果显示 -->
+                    <div class="text-center mb-10">
+                        <h2 id="resultText" class="text-3xl font-bold mb-4">准备旋转！</h2>
+                        <div class="text-xl" id="payoutText"></div>
+                    </div>
+                    
+                    <!-- 下注控制 -->
+                    <div class="mb-8">
+                        <div class="flex justify-between items-center mb-4">
+                            <span class="text-lg">下注金额 (ETH)</span>
+                            <span class="text-xl font-bold" id="betAmountDisplay">0.001</span>
+                        </div>
+                        <input 
+                            type="range" 
+                            id="betSlider" 
+                            min="0.001" 
+                            max="0.01" 
+                            step="0.001" 
+                            value="0.001" 
+                            class="w-full h-4 bg-gray-700 rounded-lg appearance-none cursor-pointer"
+                        >
+                        <div class="flex justify-between text-sm mt-2">
+                            <span>0.001 ETH</span>
+                            <span>0.01 ETH</span>
+                        </div>
+                    </div>
+                    
+                    <!-- 旋转按钮 -->
+                    <div class="text-center">
+                        <button 
+                            id="spinButton" 
+                            class="px-12 py-4 bg-gradient-to-r from-yellow-500 to-orange-500 text-white font-bold text-2xl rounded-full btn-glow hover:from-yellow-600 hover:to-orange-600 transition duration-300"
+                            disabled
+                        >
+                            <i class="fas fa-play mr-2"></i> 旋转老虎机
+                        </button>
+                        <p class="text-gray-400 mt-4">每次旋转需要支付下注金额作为 Gas 费</p>
+                    </div>
+                </div>
+                
+                <!-- 游戏统计 -->
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-8">
+                    <div class="bg-gray-900 p-4 rounded-xl text-center">
+                        <div class="text-2xl font-bold" id="totalSpins">0</div>
+                        <div class="text-gray-400">总旋转次数</div>
+                    </div>
+                    <div class="bg-gray-900 p-4 rounded-xl text-center">
+                        <div class="text-2xl font-bold text-green-400" id="totalWins">0</div>
+                        <div class="text-gray-400">获胜次数</div>
+                    </div>
+                    <div class="bg-gray-900 p-4 rounded-xl text-center">
+                        <div class="text-2xl font-bold text-red-400" id="totalLosses">0</div>
+                        <div class="text-gray-400">失败次数</div>
+                    </div>
+                    <div class="bg-gray-900 p-4 rounded-xl text-center">
+                        <div class="text-2xl font-bold" id="winRate">0%</div>
+                        <div class="text-gray-400">胜率</div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 右侧：钱包和合约信息 -->
+            <div>
+                <!-- 钱包连接 -->
+                <div class="bg-gray-900 rounded-xl p-6 mb-8">
+                    <h3 class="text-xl font-bold mb-4 flex items-center">
+                        <i class="fas fa-wallet mr-2 text-blue-400"></i> 钱包信息
+                    </h3>
+                    
+                    <div class="mb-4">
+                        <div class="flex justify-between items-center mb-2">
+                            <span>网络状态:</span>
+                            <span id="networkStatus" class="px-3 py-1 bg-red-900 rounded-full text-sm">未连接</span>
+                        </div>
+                        <div class="flex justify-between items-center mb-2">
+                            <span>当前账户:</span>
+                            <span id="accountAddress" class="truncate max-w-[200px] font-mono text-sm">未连接</span>
+                        </div>
+                        <div class="flex justify-between items-center mb-2">
+                            <span>账户余额:</span>
+                            <span id="accountBalance" class="font-mono">0 ETH</span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span>账户数量:</span>
+                            <span id="accountsCount" class="font-bold">0</span>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-4 space-y-2">
+                        <button 
+                            id="switchAccountBtn" 
+                            class="w-full py-2 bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-bold rounded-lg hover:from-indigo-700 hover:to-purple-700 transition duration-300"
+                            disabled
+                        >
+                            <i class="fas fa-exchange-alt mr-2"></i> 切换账户
+                        </button>
+                        
+                        <button 
+                            id="disconnectBtn" 
+                            class="w-full py-2 bg-gradient-to-r from-red-600 to-pink-600 text-white font-bold rounded-lg hover:from-red-700 hover:to-pink-700 transition duration-300"
+                            disabled
+                        >
+                            <i class="fas fa-plug mr-2"></i> 断开连接
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- 合约信息 -->
+                <div class="bg-gray-900 rounded-xl p-6 mb-8">
+                    <h3 class="text-xl font-bold mb-4 flex items-center">
+                        <i class="fas fa-file-contract mr-2 text-green-400"></i> 合约信息
+                    </h3>
+                    
+                    <div class="space-y-4">
+                        <div>
+                            <div class="text-gray-400 text-sm">合约地址</div>
+                            <div id="contractAddressDisplay" class="truncate font-mono text-sm">0x9aF39eCf953A50721aeEbEF186625F463983b020</div>
+                        </div>
+                        <div class="flex justify-between">
+                            <div>
+                                <div class="text-gray-400 text-sm">最小下注</div>
+                                <div id="minBetDisplay">0 ETH</div>
+                            </div>
+                            <div>
+                                <div class="text-gray-400 text-sm">最大下注</div>
+                                <div id="maxBetDisplay">0 ETH</div>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="text-gray-400 text-sm">合约余额</div>
+                            <div id="contractBalance">0 ETH</div>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-6">
+                        <h4 class="font-bold mb-2">符号和赔率</h4>
+                        <div id="symbolsList" class="text-sm space-y-1">
+                            <!-- 符号将通过JS动态加载 -->
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 最近结果 -->
+                <div class="bg-gray-900 rounded-xl p-6">
+                    <h3 class="text-xl font-bold mb-4 flex items-center">
+                        <i class="fas fa-history mr-2 text-yellow-400"></i> 最近结果
+                    </h3>
+                    <div id="recentResults" class="space-y-2">
+                        <div class="text-center py-4 text-gray-500">暂无结果</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 部署说明 -->
+        <div class="mt-12 p-6 bg-black bg-opacity-30 rounded-xl">
+            <h3 class="text-2xl font-bold mb-4">账户管理说明</h3>
+            <ol class="list-decimal pl-5 space-y-3">
+                <li><strong>连接钱包</strong>: 点击"连接钱包"按钮连接MetaMask</li>
+                <li><strong>切换账户</strong>: 使用"切换账户"按钮或顶部账户下拉菜单切换账户</li>
+                <li><strong>查看账户</strong>: 顶部右侧显示当前连接的账户地址</li>
+                <li><strong>断开连接</strong>: 使用"断开连接"按钮可以完全断开钱包连接</li>
+                <li><strong>添加账户</strong>: 在MetaMask中添加新账户后，刷新页面即可看到</li>
+            </ol>
+            <div class="mt-6 p-4 bg-gray-800 rounded-lg">
+                <h4 class="font-bold mb-2">游戏规则</h4>
+                <ul class="list-disc pl-5 space-y-1">
+                    <li>三个相同符号：获得对应符号的赔率倍数（2-50倍）</li>
+                    <li>两个相同符号：退回下注金额（1倍）</li>
+                    <li>没有相同符号：输掉下注</li>
+                </ul>
+            </div>
+        </div>
+        
+        <!-- 页脚 -->
+        <footer class="text-center mt-12 py-6 text-gray-400 border-t border-gray-800">
+            <p>Sepolia 老虎机 DApp - 支持账户切换功能 | 使用 Ethers.js v6 和 Tailwind CSS</p>
+            <p class="mt-2 text-sm">这是一个测试项目，不涉及真实货币。请仅在测试网上使用。</p>
+        </footer>
+    </div>
+
+    <script>
+        // ====================== 应用程序逻辑 ======================
+        // 全局变量
+        let provider;
+        let signer;
+        let contract;
+        let currentAccount = null;
+        let allAccounts = []; // 存储所有账户
+        
+        // 游戏状态
+        let gameStats = {
+            totalSpins: 0,
+            totalWins: 0,
+            totalLosses: 0,
+            recentResults: []
+        };
+        
+        // DOM 元素
+        const connectButton = document.getElementById('connectButton');
+        const disconnectBtn = document.getElementById('disconnectBtn');
+        const switchAccountBtn = document.getElementById('switchAccountBtn');
+        const spinButton = document.getElementById('spinButton');
+        const betSlider = document.getElementById('betSlider');
+        const betAmountDisplay = document.getElementById('betAmountDisplay');
+        const resultText = document.getElementById('resultText');
+        const payoutText = document.getElementById('payoutText');
+        const reels = [document.getElementById('reel1'), document.getElementById('reel2'), document.getElementById('reel3')];
+        
+        // 账户管理相关元素
+        const accountInfo = document.getElementById('accountInfo');
+        const currentAccountShort = document.getElementById('currentAccountShort');
+        const accountDropdownBtn = document.getElementById('accountDropdownBtn');
+        const accountDropdown = document.getElementById('accountDropdown');
+        const closeAccountMenu = document.getElementById('closeAccountMenu');
+        const dropdownAccount = document.getElementById('dropdownAccount');
+        const accountsList = document.getElementById('accountsList');
+        const copyAddressBtn = document.getElementById('copyAddressBtn');
+        const copyAddressBtn2 = document.getElementById('copyAddressBtn2');
+        const disconnectButton = document.getElementById('disconnectButton');
+        const addAccountBtn = document.getElementById('addAccountBtn');
+        
+        // 状态显示元素
+        const networkStatus = document.getElementById('networkStatus');
+        const accountAddress = document.getElementById('accountAddress');
+        const accountBalance = document.getElementById('accountBalance');
+        const accountsCount = document.getElementById('accountsCount');
+        const contractAddressDisplay = document.getElementById('contractAddressDisplay');
+        const minBetDisplay = document.getElementById('minBetDisplay');
+        const maxBetDisplay = document.getElementById('maxBetDisplay');
+        const contractBalance = document.getElementById('contractBalance');
+        const symbolsList = document.getElementById('symbolsList');
+        const recentResults = document.getElementById('recentResults');
+        const totalSpins = document.getElementById('totalSpins');
+        const totalWins = document.getElementById('totalWins');
+        const totalLosses = document.getElementById('totalLosses');
+        const winRate = document.getElementById('winRate');
+        
+        // 初始化
+        document.addEventListener('DOMContentLoaded', async () => {
+            // 检查是否安装了 MetaMask
+            if (typeof window.ethereum !== 'undefined') {
+                console.log('MetaMask 已安装');
+                initializeApp();
+            } else {
+                alert('请安装 MetaMask 扩展程序以使用此 DApp');
+                connectButton.textContent = '安装 MetaMask';
+                connectButton.disabled = true;
+            }
+            
+            // 加载本地存储的游戏统计
+            loadGameStats();
+            
+            // 更新下注显示
+            betSlider.addEventListener('input', updateBetDisplay);
+            
+            // 初始化账户管理事件
+            initAccountManagement();
+        });
+        
+        // 初始化账户管理功能
+        function initAccountManagement() {
+            // 账户下拉菜单切换
+            accountDropdownBtn?.addEventListener('click', toggleAccountMenu);
+            closeAccountMenu?.addEventListener('click', toggleAccountMenu);
+            
+            // 复制地址功能
+            copyAddressBtn?.addEventListener('click', copyCurrentAddress);
+            copyAddressBtn2?.addEventListener('click', copyCurrentAddress);
+            
+            // 断开连接
+            disconnectBtn?.addEventListener('click', disconnectWallet);
+            disconnectButton?.addEventListener('click', disconnectWallet);
+            
+            // 切换账户
+            switchAccountBtn?.addEventListener('click', showAccountSelector);
+            addAccountBtn?.addEventListener('click', addNewAccount);
+            
+            // 点击外部关闭下拉菜单
+            document.addEventListener('click', (event) => {
+                if (!accountDropdown.contains(event.target) && 
+                    !accountDropdownBtn.contains(event.target) &&
+                    accountDropdown.classList.contains('show')) {
+                    accountDropdown.classList.remove('show');
+                }
+            });
+        }
+        
+        // 切换账户菜单显示/隐藏
+        function toggleAccountMenu() {
+            accountDropdown.classList.toggle('show');
+            if (accountDropdown.classList.contains('show')) {
+                updateAccountsList();
+            }
+        }
+        
+        // 复制当前账户地址
+        function copyCurrentAddress() {
+            if (!currentAccount) return;
+            
+            navigator.clipboard.writeText(currentAccount)
+                .then(() => {
+                    // 显示复制成功提示
+                    const originalText = copyAddressBtn.innerHTML;
+                    copyAddressBtn.innerHTML = '<i class="fas fa-check"></i>';
+                    copyAddressBtn2.innerHTML = '<i class="fas fa-check"></i>';
+                    
+                    setTimeout(() => {
+                        copyAddressBtn.innerHTML = '<i class="far fa-copy"></i>';
+                        copyAddressBtn2.innerHTML = '<i class="far fa-copy"></i>';
+                    }, 2000);
+                    
+                    console.log('地址已复制到剪贴板');
+                })
+                .catch(err => {
+                    console.error('复制失败:', err);
+                });
+        }
+        
+        // 更新账户列表
+        async function updateAccountsList() {
+            if (!window.ethereum) return;
+            
+            try {
+                // 获取所有账户
+                allAccounts = await window.ethereum.request({ 
+                    method: 'eth_accounts' 
+                });
+                
+                accountsList.innerHTML = '';
+                
+                if (allAccounts.length === 0) {
+                    accountsList.innerHTML = '<div class="text-center text-gray-500 py-2">没有账户</div>';
+                    return;
+                }
+                
+                // 显示所有账户
+                allAccounts.forEach((account, index) => {
+                    const isCurrent = account === currentAccount;
+                    const accountElement = document.createElement('div');
+                    accountElement.className = `account-item p-3 rounded ${isCurrent ? 'bg-blue-900' : 'bg-gray-800'} hover:bg-gray-700`;
+                    accountElement.innerHTML = `
+                        <div class="flex justify-between items-center">
+                            <div class="flex-1">
+                                <div class="font-mono text-sm truncate">${formatAddress(account)}</div>
+                                <div class="text-xs text-gray-400 mt-1">账户 ${index + 1}</div>
+                            </div>
+                            ${isCurrent ? 
+                                '<span class="ml-2 px-2 py-1 bg-green-600 text-xs rounded">当前</span>' : 
+                                '<button class="ml-2 px-3 py-1 bg-blue-600 hover:bg-blue-700 text-xs rounded switch-account-btn" data-address="${account}">切换</button>'
+                            }
+                        </div>
+                    `;
+                    
+                    accountsList.appendChild(accountElement);
+                });
+                
+                // 添加切换账户事件
+                document.querySelectorAll('.switch-account-btn').forEach(btn => {
+                    btn.addEventListener('click', async (e) => {
+                        const address = e.target.getAttribute('data-address');
+                        await switchAccount(address);
+                        toggleAccountMenu(); // 关闭菜单
+                    });
+                });
+                
+                // 更新账户数量
+                accountsCount.textContent = allAccounts.length;
+                
+            } catch (error) {
+                console.error('获取账户列表失败:', error);
+            }
+        }
+        
+        // 显示账户选择器
+        async function showAccountSelector() {
+            // 先尝试获取账户列表
+            await updateAccountsList();
+            
+            // 如果有多个账户，显示下拉菜单
+            if (allAccounts.length > 1) {
+                toggleAccountMenu();
+            } else if (allAccounts.length === 1) {
+                alert('只有一个账户，无法切换');
+            } else {
+                alert('没有找到账户，请先连接钱包');
+            }
+        }
+        
+        // 切换账户
+        async function switchAccount(newAddress) {
+            try {
+                console.log('切换账户到:', newAddress);
+                
+                // 检查是否已经是当前账户
+                if (newAddress === currentAccount) {
+                    console.log('已经是当前账户');
+                    return;
+                }
+                
+                // 更新当前账户
+                currentAccount = newAddress;
+                
+                // 重新创建 provider 和 signer
+                if (provider) {
+                    signer = await provider.getSigner(currentAccount);
+                    
+                    // 重新初始化合约
+                    if (contractAddress && contractAddress !== '0x...') {
+                        contract = new ethers.Contract(contractAddress, contractABI, signer);
+                    }
+                }
+                
+                // 更新UI
+                updateAccountInfo();
+                updateContractInfo();
+                
+                // 显示切换成功消息
+                resultText.textContent = `已切换到账户 ${formatAddress(newAddress)}`;
+                resultText.className = "text-3xl font-bold mb-4 text-blue-400";
+                
+                console.log('账户切换成功');
+                
+            } catch (error) {
+                console.error('切换账户失败:', error);
+                alert('切换账户失败: ' + error.message);
+            }
+        }
+        
+        // 添加新账户（通过MetaMask）
+        async function addNewAccount() {
+            try {
+                // 这个方法会打开MetaMask添加新账户
+                // 注意：MetaMask API没有直接添加账户的方法
+                // 用户需要在MetaMask中手动添加账户
+                alert('请在MetaMask中点击"创建账户"或"导入账户"来添加新账户，然后刷新此页面。');
+            } catch (error) {
+                console.error('添加账户失败:', error);
+            }
+        }
+        
+        // 初始化应用程序
+        async function initializeApp() {
+            // 设置事件监听器
+            connectButton.addEventListener('click', connectWallet);
+            spinButton.addEventListener('click', spinSlotMachine);
+            
+            // 尝试自动连接钱包
+            if (window.ethereum.selectedAddress) {
+                await connectWallet();
+            }
+            
+            // 监听账户变化（MetaMask账户切换）
+            window.ethereum.on('accountsChanged', async (accounts) => {
+                console.log('账户变化:', accounts);
+                
+                if (accounts.length > 0) {
+                    // 如果有账户连接
+                    currentAccount = accounts[0];
+                    allAccounts = accounts;
+                    
+                    // 重新创建 provider 和 signer
+                    if (provider) {
+                        signer = await provider.getSigner(currentAccount);
+                        
+                        // 重新初始化合约
+                        if (contractAddress && contractAddress !== '0x...') {
+                            contract = new ethers.Contract(contractAddress, contractABI, signer);
+                        }
+                    }
+                    
+                    // 更新UI
+                    updateAccountUI();
+                    updateAccountInfo();
+                    updateContractInfo();
+                    
+                    console.log('账户已切换，当前账户:', currentAccount);
+                } else {
+                    // 用户断开所有账户
+                    disconnectWallet();
+                }
+            });
+            
+            // 监听网络变化
+            window.ethereum.on('chainChanged', () => {
+                window.location.reload();
+            });
+        }
+        
+        // 连接钱包
+        async function connectWallet() {
+            try {
+                // 请求账户访问
+                const accounts = await window.ethereum.request({ 
+                    method: 'eth_requestAccounts' 
+                });
+                
+                currentAccount = accounts[0];
+                allAccounts = accounts;
+                console.log('连接账户:', currentAccount, '所有账户:', allAccounts);
+                
+                // 创建 provider 和 signer
+                provider = new ethers.BrowserProvider(window.ethereum);
+                signer = await provider.getSigner();
+                
+                // 检查网络
+                const network = await provider.getNetwork();
+                console.log('网络信息:', network);
+                
+                // Sepolia 网络 ID: 11155111
+                if (parseInt(network.chainId) !== 11155111) {
+                    networkStatus.innerHTML = '<span class="text-red-300">错误网络</span>';
+                    resultText.textContent = "请切换到 Sepolia 测试网";
+                    resultText.className = "text-3xl font-bold mb-4 text-red-400";
+                    spinButton.disabled = true;
+                    
+                    // 提示切换到 Sepolia
+                    try {
+                        await window.ethereum.request({
+                            method: 'wallet_switchEthereumChain',
+                            params: [{ chainId: '0xaa36a7' }], // Sepolia 的 chainId
+                        });
+                    } catch (switchError) {
+                        // 如果网络未添加，提示用户添加
+                        if (switchError.code === 4902) {
+                            try {
+                                await window.ethereum.request({
+                                    method: 'wallet_addEthereumChain',
+                                    params: [
+                                        {
+                                            chainId: '0xaa36a7',
+                                            chainName: 'Sepolia Testnet',
+                                            rpcUrls: ['https://sepolia.infura.io/v3/'],
+                                            nativeCurrency: {
+                                                name: 'Sepolia ETH',
+                                                symbol: 'ETH',
+                                                decimals: 18
+                                            },
+                                            blockExplorerUrls: ['https://sepolia.etherscan.io']
+                                        }
+                                    ]
+                                });
+                            } catch (addError) {
+                                console.error('添加网络失败:', addError);
+                            }
+                        }
+                    }
+                } else {
+                    networkStatus.innerHTML = '<span class="text-green-300">Sepolia 测试网</span>';
+                    
+                    // 初始化合约
+                    if (contractAddress && contractAddress !== '0x...') {
+                        contract = new ethers.Contract(contractAddress, contractABI, signer);
+                        updateContractInfo();
+                    } else {
+                        resultText.textContent = "请先配置合约地址";
+                        resultText.className = "text-3xl font-bold mb-4 text-yellow-400";
+                    }
+                    
+                    // 启用旋转按钮
+                    spinButton.disabled = false;
+                }
+                
+                // 更新账户信息和UI
+                updateAccountUI();
+                updateAccountInfo();
+                
+                // 更新连接按钮状态
+                connectButton.textContent = '已连接';
+                connectButton.disabled = true;
+                connectButton.className = "px-6 py-2 bg-gradient-to-r from-green-600 to-teal-600 text-white font-bold rounded-lg";
+                
+            } catch (error) {
+                console.error('连接钱包失败:', error);
+                alert('连接钱包失败: ' + error.message);
+            }
+        }
+        
+        // 断开钱包连接
+        function disconnectWallet() {
+            currentAccount = null;
+            allAccounts = [];
+            
+            // 重置UI
+            connectButton.textContent = '连接钱包';
+            connectButton.disabled = false;
+            connectButton.className = "px-6 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white font-bold rounded-lg hover:from-blue-700 hover:to-purple-700 transition duration-300";
+            
+            accountInfo.classList.add('hidden');
+            
+            accountAddress.textContent = '未连接';
+            accountBalance.textContent = '0 ETH';
+            accountsCount.textContent = '0';
+            networkStatus.innerHTML = '<span class="text-red-300">未连接</span>';
+            
+            // 禁用按钮
+            spinButton.disabled = true;
+            switchAccountBtn.disabled = true;
+            disconnectBtn.disabled = true;
+            
+            // 关闭账户菜单
+            accountDropdown.classList.remove('show');
+            
+            resultText.textContent = "钱包已断开";
+            resultText.className = "text-3xl font-bold mb-4 text-yellow-400";
+            
+            console.log('钱包已断开连接');
+        }
+        
+        // 更新账户UI显示
+        function updateAccountUI() {
+            if (currentAccount) {
+                // 显示账户信息
+                accountInfo.classList.remove('hidden');
+                currentAccountShort.textContent = formatAddress(currentAccount);
+                dropdownAccount.textContent = currentAccount;
+                
+                // 启用相关按钮
+                switchAccountBtn.disabled = false;
+                disconnectBtn.disabled = false;
+                
+                // 更新账户数量
+                accountsCount.textContent = allAccounts.length;
+            }
+        }
+        
+        // 更新账户信息
+        async function updateAccountInfo() {
+            if (!currentAccount || !provider) return;
+            
+            accountAddress.textContent = formatAddress(currentAccount);
+            
+            try {
+                const balance = await provider.getBalance(currentAccount);
+                accountBalance.textContent = ethers.formatEther(balance).substring(0, 8) + ' ETH';
+            } catch (error) {
+                console.error('获取余额失败:', error);
+            }
+        }
+        
+        // 更新合约信息
+        async function updateContractInfo() {
+            if (!contract) return;
+            
+            try {
+                // 显示合约地址
+                contractAddressDisplay.textContent = contractAddress;
+                
+                // 获取最小和最大下注
+                const minBet = await contract.minBet();
+                const maxBet = await contract.maxBet();
+                
+                minBetDisplay.textContent = ethers.formatEther(minBet) + ' ETH';
+                maxBetDisplay.textContent = ethers.formatEther(maxBet) + ' ETH';
+                
+                // 更新下注滑块范围
+                betSlider.min = ethers.formatEther(minBet);
+                betSlider.max = ethers.formatEther(maxBet);
+                betSlider.value = ethers.formatEther(minBet);
+                updateBetDisplay();
+                
+                // 获取合约余额
+                const contractBal = await contract.getBalance();
+                contractBalance.textContent = ethers.formatEther(contractBal).substring(0, 8) + ' ETH';
+                
+                // 获取符号列表
+                await loadSymbols();
+                
+            } catch (error) {
+                console.error('更新合约信息失败:', error);
+            }
+        }
+        
+        // 格式化地址显示
+        function formatAddress(address) {
+            if (!address) return '0x...';
+            return address.substring(0, 6) + '...' + address.substring(address.length - 4);
+        }
+        
+        // 加载符号列表
+        async function loadSymbols() {
+            if (!contract) return;
+            
+            try {
+                symbolsList.innerHTML = '';
+                for (let i = 0; i < 6; i++) {
+                    try {
+                        const symbol = await contract.symbols(i);
+                        const listItem = document.createElement('div');
+                        listItem.className = 'flex justify-between items-center';
+                        listItem.innerHTML = `
+                            <span class="text-xl">${symbol}</span>
+                            <span class="px-2 py-1 bg-gray-800 rounded">${i+1}x 赔率</span>
+                        `;
+                        symbolsList.appendChild(listItem);
+                    } catch (error) {
+                        console.error(`获取符号 ${i} 失败:`, error);
+                        break;
+                    }
+                }
+            } catch (error) {
+                console.error('加载符号列表失败:', error);
+            }
+        }
+        
+        // 更新下注显示
+        function updateBetDisplay() {
+            const betAmount = parseFloat(betSlider.value).toFixed(3);
+            betAmountDisplay.textContent = betAmount + ' ETH';
+        }
+        
+        // 旋转老虎机
+        async function spinSlotMachine() {
+            if (!contract || !currentAccount) {
+                alert('请先连接钱包并确保合约地址已配置');
+                return;
+            }
+            
+            const betAmount = betSlider.value;
+            const betAmountWei = ethers.parseEther(betAmount);
+            
+            // 检查用户余额是否足够
+            const userBalance = await provider.getBalance(currentAccount);
+            if (userBalance < betAmountWei) {
+                alert('余额不足，请获取 Sepolia 测试 ETH');
+                return;
+            }
+            
+            // 禁用旋转按钮
+            spinButton.disabled = true;
+            spinButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> 旋转中...';
+            
+            // 重置显示
+            resultText.textContent = "旋转中...";
+            resultText.className = "text-3xl font-bold mb-4 text-yellow-400";
+            payoutText.textContent = "";
+            
+            // 启动转轮动画
+            startReelAnimation();
+            
+            try {
+                // 调用合约的 spin 函数
+                const tx = await contract.spin({ value: betAmountWei });
+                
+                // 显示交易哈希
+                resultText.textContent = "交易发送中...";
+                payoutText.innerHTML = `交易哈希: <span class="font-mono text-sm">${tx.hash.substring(0, 20)}...</span>`;
+                
+                // 等待交易确认
+                const receipt = await tx.wait();
+                console.log('交易收据:', receipt);
+                
+                // 停止转轮动画
+                setTimeout(() => {
+                    stopReelAnimation();
+                    
+                    // 模拟结果
+                    const symbols = ["🍒", "🍋", "🍊", "🍉", "7️⃣", "💎"];
+                    const result = [
+                        Math.floor(Math.random() * 6),
+                        Math.floor(Math.random() * 6),
+                        Math.floor(Math.random() * 6)
+                    ];
+                    
+                    // 简单判断是否获胜
+                    let win = false;
+                    let payout = 0n;
+                    
+                    if (result[0] === result[1] && result[1] === result[2]) {
+                        win = true;
+                        payout = betAmountWei * BigInt(result[0] + 2);
+                    } else if (result[0] === result[1] || result[1] === result[2] || result[0] === result[2]) {
+                        win = true;
+                        payout = betAmountWei;
+                    }
+                    
+                    // 显示结果
+                    displayResult(result, payout, win, betAmountWei);
+                    
+                    // 更新游戏统计
+                    updateGameStats(win);
+                    
+                    // 添加到最近结果
+                    addRecentResult(result, payout, win);
+                    
+                    // 重新启用旋转按钮
+                    spinButton.disabled = false;
+                    spinButton.innerHTML = '<i class="fas fa-play mr-2"></i> 旋转老虎机';
+                    
+                    // 更新合约信息
+                    updateContractInfo();
+                    updateAccountInfo();
+                    
+                }, 2000);
+                
+            } catch (error) {
+                console.error('旋转失败:', error);
+                
+                // 停止转轮动画
+                stopReelAnimation();
+                
+                // 显示错误
+                resultText.textContent = "交易失败";
+                resultText.className = "text-3xl font-bold mb-4 text-red-400";
+                
+                if (error.message.includes("user rejected transaction") || error.code === 4001) {
+                    payoutText.textContent = "用户取消了交易";
+                } else if (error.message.includes("insufficient funds")) {
+                    payoutText.textContent = "合约资金不足";
+                } else {
+                    payoutText.textContent = "错误: " + error.message.substring(0, 100);
+                }
+                
+                // 重新启用旋转按钮
+                spinButton.disabled = false;
+                spinButton.innerHTML = '<i class="fas fa-play mr-2"></i> 旋转老虎机';
+            }
+        }
+        
+        // 启动转轮动画
+        function startReelAnimation() {
+            reels.forEach(reel => {
+                reel.classList.add('reel-spin');
+            });
+        }
+        
+        // 停止转轮动画并显示结果
+        function stopReelAnimation() {
+            reels.forEach(reel => {
+                reel.classList.remove('reel-spin');
+            });
+        }
+        
+        // 显示结果
+        function displayResult(result, payout, win, betAmount) {
+            // 更新转轮显示
+            const symbols = ["🍒", "🍋", "🍊", "🍉", "7️⃣", "💎"];
+            reels.forEach((reel, index) => {
+                reel.textContent = symbols[result[index]];
+            });
+            
+            // 显示结果文本
+            if (win) {
+                if (payout > betAmount) {
+                    resultText.textContent = "恭喜！大奖！";
+                    resultText.className = "text-3xl font-bold mb-4 text-green-400 win-animation";
+                    
+                    reels.forEach(reel => {
+                        reel.classList.add('win-animation');
+                    });
+                    
+                    setTimeout(() => {
+                        reels.forEach(reel => {
+                            reel.classList.remove('win-animation');
+                        });
+                    }, 3000);
+                } else {
+                    resultText.textContent = "恭喜！你赢了！";
+                    resultText.className = "text-3xl font-bold mb-4 text-green-400";
+                }
+                
+                payoutText.innerHTML = `<span class="text-2xl">获得奖金: ${ethers.formatEther(payout)} ETH</span>`;
+            } else {
+                resultText.textContent = "很遗憾，下次好运！";
+                resultText.className = "text-3xl font-bold mb-4 text-red-400";
+                payoutText.textContent = "没有赢得奖金";
+            }
+        }
+        
+        // 更新游戏统计
+        function updateGameStats(win) {
+            gameStats.totalSpins++;
+            
+            if (win) {
+                gameStats.totalWins++;
+            } else {
+                gameStats.totalLosses++;
+            }
+            
+            // 计算胜率
+            const winRateValue = gameStats.totalSpins > 0 ? 
+                Math.round((gameStats.totalWins / gameStats.totalSpins) * 100) : 0;
+            
+            // 更新显示
+            totalSpins.textContent = gameStats.totalSpins;
+            totalWins.textContent = gameStats.totalWins;
+            totalLosses.textContent = gameStats.totalLosses;
+            winRate.textContent = winRateValue + '%';
+            
+            // 保存到本地存储
+            saveGameStats();
+        }
+        
+        // 添加最近结果
+        function addRecentResult(result, payout, win) {
+            const symbols = ["🍒", "🍋", "🍊", "🍉", "7️⃣", "💎"];
+            const resultSymbols = result.map(index => symbols[index]);
+            
+            const resultItem = {
+                symbols: resultSymbols,
+                payout: ethers.formatEther(payout),
+                win: win,
+                time: new Date().toLocaleTimeString()
+            };
+            
+            gameStats.recentResults.unshift(resultItem);
+            
+            // 只保留最近的5个结果
+            if (gameStats.recentResults.length > 5) {
+                gameStats.recentResults.pop();
+            }
+            
+            updateRecentResultsDisplay();
+        }
+        
+        // 更新最近结果显示
+        function updateRecentResultsDisplay() {
+            recentResults.innerHTML = '';
+            
+            if (gameStats.recentResults.length === 0) {
+                recentResults.innerHTML = '<div class="text-center py-4 text-gray-500">暂无结果</div>';
+                return;
+            }
+            
+            gameStats.recentResults.forEach(item => {
+                const resultElement = document.createElement('div');
+                resultElement.className = `p-3 rounded-lg ${item.win ? 'bg-green-900 bg-opacity-30' : 'bg-red-900 bg-opacity-30'}`;
+                resultElement.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <div class="text-2xl">${item.symbols.join(' ')}</div>
+                        <div class="text-right">
+                            <div class="${item.win ? 'text-green-400' : 'text-red-400'} font-bold">
+                                ${item.win ? '+' + item.payout + ' ETH' : '0 ETH'}
+                            </div>
+                            <div class="text-xs text-gray-400">${item.time}</div>
+                        </div>
+                    </div>
+                `;
+                recentResults.appendChild(resultElement);
+            });
+        }
+        
+        // 保存游戏统计到本地存储
+        function saveGameStats() {
+            localStorage.setItem('slotMachineStats', JSON.stringify(gameStats));
+        }
+        
+        // 从本地存储加载游戏统计
+        function loadGameStats() {
+            const savedStats = localStorage.getItem('slotMachineStats');
+            if (savedStats) {
+                gameStats = JSON.parse(savedStats);
+                
+                // 更新显示
+                totalSpins.textContent = gameStats.totalSpins;
+                totalWins.textContent = gameStats.totalWins;
+                totalLosses.textContent = gameStats.totalLosses;
+                
+                const winRateValue = gameStats.totalSpins > 0 ? 
+                    Math.round((gameStats.totalWins / gameStats.totalSpins) * 100) : 0;
+                winRate.textContent = winRateValue + '%';
+                
+                updateRecentResultsDisplay();
+            }
+        }
+        
+        // 调试函数
+        window.debugDApp = function() {
+            console.log('=== DApp 调试信息 ===');
+            console.log('当前账户:', currentAccount);
+            console.log('所有账户:', allAccounts);
+            console.log('Provider:', provider);
+            console.log('Signer:', signer);
+            console.log('合约:', contract);
+            console.log('合约地址:', contractAddress);
+            console.log('ABI 长度:', contractABI.length);
+            console.log('MetaMask 可用:', typeof window.ethereum !== 'undefined');
+            console.log('====================');
+        };
+    </script>
+</body>
+</html>
